@@ -2,12 +2,9 @@ import { ENVIRONMENT_VARIANTS, TREE_SPAWN_POOL, environmentVariant } from '../da
 import { seededRandom } from '../world/random';
 import { overlaps, type Rect } from '../world/geometry';
 import type { ObstaclePlacement } from '../world/meadowLayout';
-
-export const PATH_ROOM = {
-  width: 1600, height: 1000,
-  clearing: { x: 160, y: 270, width: 1280, height: 560 },
-  gate: { x: 700, width: 200, triggerY: 120 },
-} as const;
+import { PATH_ROOM } from './roomDimensions';
+import { generateForestEdge } from './forestEdge';
+export { PATH_ROOM } from './roomDimensions';
 
 export const PATH_FOREST = { cellSize: 118, occupancy: .96, spacingX: 88, spacingY: 85 } as const;
 
@@ -24,6 +21,7 @@ export function pathTreeVisualRect(tree: ObstaclePlacement): Rect {
 export function generatePathForest(seed: number, index: 0 | 1,
   view: Rect = { x: 0, y: 0, width: PATH_ROOM.width, height: PATH_ROOM.height }): ObstaclePlacement[] {
   const { cellSize, occupancy, spacingX, spacingY } = PATH_FOREST;
+  const edgeTrees = generateForestEdge(seed, index).trees;
   const variants = ENVIRONMENT_VARIANTS.tree.map((art, i) => TREE_SPAWN_POOL.includes(art.id) ? i : -1).filter(i => i >= 0);
   const c = PATH_ROOM.clearing;
   const clearing = { x: c.x - 45, y: c.y - 20, width: c.width + 90, height: c.height + 210 };
@@ -42,12 +40,13 @@ export function generatePathForest(seed: number, index: 0 | 1,
         tree.y > clearing.y && tree.y < clearing.y + clearing.height;
       const inGate = index === 0 && visual.y < c.y + 30 &&
         visual.x < PATH_ROOM.gate.x + PATH_ROOM.gate.width + 12 && visual.x + visual.width > PATH_ROOM.gate.x - 12;
-      if (!inside && !overlaps(visual, interior) && !inGate) result = { tree, priority };
+      const nearEdgeTree = edgeTrees.some(other => ((tree.x - other.x) / spacingX) ** 2 + ((tree.y - other.y) / spacingY) ** 2 < 1);
+      if (!inside && !overlaps(visual, interior) && !inGate && !nearEdgeTree) result = { tree, priority };
     }
     cache.set(id, result);
     return result;
   };
-  const trees: ObstaclePlacement[] = [];
+  const trees: ObstaclePlacement[] = edgeTrees.filter(tree => overlaps(pathTreeVisualRect(tree), view));
   // Include trunks below/alongside the view when their crowns are still visible.
   for (let cy = Math.floor((view.y - 40) / cellSize); cy <= Math.ceil((view.y + view.height + 300) / cellSize); cy++) {
     for (let cx = Math.floor((view.x - 180) / cellSize); cx <= Math.ceil((view.x + view.width + 180) / cellSize); cx++) {

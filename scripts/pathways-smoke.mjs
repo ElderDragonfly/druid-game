@@ -73,6 +73,46 @@ try {
     return variants.size === 2;
   }), '500 seed: плотный лес по площади, обе породы, свободный центр/выход, минимальные промежутки; расширение вида сохраняет деревья');
 
+  ok(await page.evaluate(async () => {
+    const { generateForestEdge, forestEdgeSegments } = await import('/src/pathways/forestEdge.ts');
+    const { PATH_ROOM: p } = await import('/src/pathways/roomDimensions.ts');
+    const { overlaps } = await import('/src/world/geometry.ts');
+    const c = p.clearing;
+    for (let seed = 0; seed < 500; seed++) for (const index of [0, 1]) {
+      const edge = generateForestEdge(seed, index);
+      if (edge.trees.length < 8 || edge.trees.length > 20 || edge.brushes.length < 85 || edge.roots.length < 30 ||
+        JSON.stringify(edge) !== JSON.stringify(generateForestEdge(seed, index))) return false;
+      const bands = [0, 0, 0];
+      for (const t of edge.trees) {
+        const left = c.x-t.x, right = t.x-c.x-c.width, top = c.y-t.y;
+        if (left >= 8 && left <= 20) bands[0]++;
+        else if (right >= 8 && right <= 20) bands[1]++;
+        else if (top >= 8 && top <= 20) bands[2]++;
+        else return false;
+      }
+      if (bands.some(n => n < 2)) return false;
+      const foliage = edge.brushes.map(b => ({ x: b.x-b.height*102/75/2, y: b.y-b.height,
+        width: b.height*102/75, height: b.height }));
+      if (foliage.some(r => overlaps(r,c) || (index === 0 && overlaps(r, { x:p.gate.x,y:0,width:p.gate.width,height:c.y })))) return false;
+      // Sample the physical edge: nearby foliage must explain why walking stops.
+      for (const s of forestEdgeSegments(index)) for (let along = 30; along < s.length-20; along += 30) {
+        const x=s.x+s.dx*along, y=s.y+s.dy*along;
+        if (!foliage.some(r => Math.hypot(Math.max(r.x-x,0,x-r.x-r.width),Math.max(r.y-y,0,y-r.y-r.height)) <= 45)) return false;
+      }
+      if (edge.roots.some(root => Math.hypot(root.points.at(-1).x-root.points[0].x,root.points.at(-1).y-root.points[0].y)>50)) return false;
+    }
+    return true;
+  }), '500 seed: стволы в 8–20 единицах от границы, просветы закрыты низкими растениями, корни отдельными группами, проход свободен');
+
+  const checkEdge = async () => page.evaluate(async () => {
+    const s = window.__pathsGame.scene.getScene('PathwaysRoom');
+    const { generateForestEdge } = await import('/src/pathways/forestEdge.ts');
+    const expected = generateForestEdge(s.layout.seed,s.layout.index);
+    return s.children.list.filter(o => o.name.startsWith('forest-edge-brush-')).length === expected.brushes.length &&
+      s.children.list.filter(o => o.name === 'forest-edge-roots').length === 1;
+  });
+  ok(await checkEdge(), 'Заросли и корни действительно отрисованы вдоль физических границ первой поляны');
+
   const checkFloor = async () => page.evaluate(() => {
     const s = window.__pathsGame.scene.getScene('PathwaysRoom'), image = s.children.getByName('pathways-floor');
     const bounds = image.getData('worldBounds'), view = s.cameras.main.worldView;
@@ -139,6 +179,7 @@ try {
     }), `${size.width}×${size.height}: лес заполняет также открывшееся пространство за периметром`);
   }
   await page.setViewportSize({ width: 1280, height: 720 });
+  ok(await checkEdge(), 'Изменение размеров окна сохраняет опушку без дублирования растений и корней');
   await place(800, 310); await page.keyboard.down('w');
   await page.waitForFunction(() => {
     const s = window.__pathsGame.scene.getScene('PathwaysRoom');
@@ -149,6 +190,7 @@ try {
     const s = window.__pathsGame.scene.getScene('PathwaysRoom');
     return s.layout.trees.length >= 30 && s.player.y > 650 && s.children.list.filter(o => o.name === 'grass-foreground').length === 1;
   }), 'Проход сверху действительно переводит на вторую пустую поляну; герой появляется снизу, слои не дублируются');
+  ok(await checkEdge(), 'На второй поляне создаётся своя замкнутая опушка без слоёв от предыдущей');
   await moveIntoWall('w', 'up', 800, 310, 270);
   await moveIntoWall('s', 'down', 800, 785, 830);
   await moveIntoWall('a', 'left', 195, 500, 160);

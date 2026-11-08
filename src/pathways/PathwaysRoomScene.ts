@@ -6,6 +6,8 @@ import { facingFromVector, type MovementKeys } from '../input/EightWayFacing';
 import { PATH_ROOM, generatePathRoom, generatePathForest, type PathRoomLayout } from './roomLayout';
 import { PathwaysFloor } from './PathwaysFloor';
 import type { Rect } from '../world/geometry';
+import { generateForestEdge } from './forestEdge';
+import { drawForestEdge } from './drawForestEdge';
 
 /** Isolated route prototype: walking, a forest boundary and a one-way transition. */
 export class PathwaysRoomScene extends Phaser.Scene {
@@ -33,6 +35,7 @@ export class PathwaysRoomScene extends Phaser.Scene {
     this.physics.world.setBounds(0, 0, PATH_ROOM.width, PATH_ROOM.height);
     this.treeImages.clear();
     this.floor = new PathwaysFloor(this, this.layout.seed ^ this.roomIndex);
+    drawForestEdge(this, generateForestEdge(this.layout.seed, this.roomIndex));
     const boundaries = this.physics.add.staticGroup();
     for (const [i, wall] of this.layout.walls.entries()) {
       const image = boundaries.create(wall.x, wall.y, '__WHITE') as Phaser.Physics.Arcade.Image;
