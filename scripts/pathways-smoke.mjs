@@ -42,13 +42,13 @@ try {
     'Новая команда сразу открывает только поляну, без старого меню и событий');
 
   ok(await page.evaluate(async () => {
-    const { generatePathRoom, PATH_ROOM: p } = await import('/src/pathways/roomLayout.ts');
+    const { generatePathRoom, generatePathForest, PATH_ROOM: p, PATH_FOREST: f } = await import('/src/pathways/roomLayout.ts');
     const { environmentVariant } = await import('/src/data/environment.ts');
     const variants = new Set();
     const inside = (point, r) => point.x > r.x && point.x < r.x + r.width && point.y > r.y && point.y < r.y + r.height;
     for (let seed = 0; seed < 500; seed++) for (const index of [0, 1]) {
       const l = generatePathRoom(seed, index);
-      if (l.trees.length !== (index === 0 ? 21 : 22) || JSON.stringify(l) !== JSON.stringify(generatePathRoom(seed, index))) return false;
+      if (l.trees.length < 30 || l.trees.length > 95 || JSON.stringify(l) !== JSON.stringify(generatePathRoom(seed, index))) return false;
       if (l.walls.some(r => inside(l.spawn, r))) return false;
       for (const t of l.trees) {
         const art = environmentVariant(t.kind, t.variant); variants.add(art.id);
@@ -56,13 +56,33 @@ try {
         if (index === 0 && t.y < 300 && t.x - art.anchorX * art.scale < p.gate.x + p.gate.width &&
           t.x + (art.width - art.anchorX) * art.scale > p.gate.x) return false;
       }
+      for (let i = 0; i < l.trees.length; i++) for (let j = 0; j < i; j++) {
+        const a = l.trees[i], b = l.trees[j];
+        if (((a.x-b.x)/f.spacingX)**2 + ((a.y-b.y)/f.spacingY)**2 < 1 - 1e-8) return false;
+      }
+      if (seed < 20) {
+        const expanded = generatePathForest(seed, index, { x: -1000, y: -500, width: 3600, height: 2000 });
+        const ids = new Set(expanded.map(t => `${t.x}:${t.y}`));
+        if (!l.trees.every(t => ids.has(`${t.x}:${t.y}`)) || expanded.length <= l.trees.length * 2) return false;
+      }
       for (let y = 1; y < p.clearing.y; y += 10) {
         const blocked = l.walls.some(r => inside({ x: 800, y }, r));
         if (blocked !== (index === 1)) return false;
       }
     }
     return variants.size === 2;
-  }), '500 seed: обе породы, свободный центр, 21/22 дерева и гарантированный северный проход только первой поляны');
+  }), '500 seed: плотный лес по площади, обе породы, свободный центр/выход, минимальные промежутки; расширение вида сохраняет деревья');
+
+  const checkFloor = async () => page.evaluate(() => {
+    const s = window.__pathsGame.scene.getScene('PathwaysRoom'), image = s.children.getByName('pathways-floor');
+    const bounds = image.getData('worldBounds'), view = s.cameras.main.worldView;
+    const texture = image.texture.getSourceImage(), scale = 1.25;
+    return image.type === 'Image' && !s.children.list.some(o => o.type === 'TileSprite') &&
+      bounds.x < view.x && bounds.y < view.y && bounds.x + bounds.width > view.right && bounds.y + bounds.height > view.bottom &&
+      texture.width * scale === bounds.width && texture.height * scale === bounds.height &&
+      image.x === bounds.x && image.y === bounds.y && image.scaleX === scale && image.scaleY === scale;
+  });
+  ok(await checkFloor(), 'Одна непрерывная трава выходит за все края камеры: прямоугольник поляны не обёрнут повторяющейся плиткой');
 
   const place = async (x, y) => page.evaluate(({ x, y }) => {
     const s = window.__pathsGame.scene.getScene('PathwaysRoom');
@@ -109,6 +129,14 @@ try {
         v.x <= 1 && v.y <= 1 && v.right >= 1599 && v.bottom >= 999 &&
         s.game.canvas.width === s.scale.width && s.game.canvas.height === s.scale.height;
     }, beforeResize), `${size.width}×${size.height}: вся поляна видна, canvas заполняет окно, мир и герой не пересоздаются`);
+    ok(await checkFloor(), `${size.width}×${size.height}: трава покрывает весь вид без повторения краёв`);
+    ok(await page.evaluate(async () => {
+      const s = window.__pathsGame.scene.getScene('PathwaysRoom');
+      const { generatePathForest } = await import('/src/pathways/roomLayout.ts');
+      const expected = generatePathForest(s.layout.seed, s.layout.index, s.cameras.main.worldView);
+      const actual = new Set(s.children.list.filter(o => o.name.startsWith('path-tree-')).map(t => `${t.x}:${t.y}`));
+      return expected.every(t => actual.has(`${t.x}:${t.y}`));
+    }), `${size.width}×${size.height}: лес заполняет также открывшееся пространство за периметром`);
   }
   await page.setViewportSize({ width: 1280, height: 720 });
   await place(800, 310); await page.keyboard.down('w');
@@ -119,7 +147,7 @@ try {
   await page.keyboard.up('w');
   ok(await page.evaluate(() => {
     const s = window.__pathsGame.scene.getScene('PathwaysRoom');
-    return s.layout.trees.length === 22 && s.player.y > 650 && s.children.list.filter(o => o.name === 'grass-foreground').length === 1;
+    return s.layout.trees.length >= 30 && s.player.y > 650 && s.children.list.filter(o => o.name === 'grass-foreground').length === 1;
   }), 'Проход сверху действительно переводит на вторую пустую поляну; герой появляется снизу, слои не дублируются');
   await moveIntoWall('w', 'up', 800, 310, 270);
   await moveIntoWall('s', 'down', 800, 785, 830);
