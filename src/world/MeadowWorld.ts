@@ -3,7 +3,7 @@ import { ForestBushes } from '../rendering/ForestBushes';
 import { WitchCircle } from './WitchCircle';
 import { generateBearSpawn } from './bearPopulation';
 import { StumpRitual } from './StumpRitual';
-import { ROOM_SCENARIOS, ROOM_GRID } from '../data/roomScenarios';
+import { ROOM_SCENARIOS } from '../data/roomScenarios';
 import { CleansingEncounter } from './CleansingEncounter';
 import { ritualTreeRect } from './rooms';
 import { stumpRect } from './stump';
@@ -55,7 +55,6 @@ export class MeadowWorld {
   private collider?: Phaser.Physics.Arcade.Collider;
   private grass: GrassForeground;
   private player?: Druid;
-  private roomGrid?: Phaser.GameObjects.Graphics;
 
   constructor(private scene: Phaser.Scene, readonly layout: MeadowLayout, private readonly saved?: WorldSave) {
     const surface = this.drawFloor();
@@ -69,18 +68,6 @@ export class MeadowWorld {
     }
     if(layout.witchCircle)this.witchCircle=new WitchCircle(scene,layout.witchCircle,saved?.witchCircle?.collected??false);
     this.enemyCollisions=new EnemyCollisions(scene);
-    if(layout.rooms) {
-      this.roomGrid=scene.add.graphics().setName('room-grid').setDepth(-.5);
-      this.roomGrid.lineStyle(2,0xb5bea0,.5);
-      for(let column=1;column<ROOM_GRID.columns;column++) {
-        const x=layout.width*column/ROOM_GRID.columns;
-        this.roomGrid.lineBetween(x,0,x,layout.height);
-      }
-      for(let row=1;row<ROOM_GRID.rows;row++) {
-        const y=layout.height*row/ROOM_GRID.rows;
-        this.roomGrid.lineBetween(0,y,layout.width,y);
-      }
-    }
     this.obstacles = scene.physics.add.staticGroup();
     for(const [index,rock] of (layout.bones??[]).entries())if(rock.kind==='rock'){
       const r=rockCollisionRect(rock);
@@ -248,7 +235,6 @@ export class MeadowWorld {
     this.ritual?.destroy();
     this.cleansing?.destroy();
     this.bear?.destroy();
-    this.roomGrid?.destroy();
   }
 
   snapshot(): WorldSave {
