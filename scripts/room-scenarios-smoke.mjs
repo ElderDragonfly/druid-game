@@ -28,11 +28,11 @@ export async function testRoomScenarios(page,ok,click,waitScene) {
   const seed=await page.evaluate(()=>window.__smokeGame.scene.getScene('Room').layout.seed);
   ok(await page.evaluate(()=>{
     const s=window.__smokeGame.scene.getScene('Room'),tree=s.world.cleansing.tree;
-    return tree.status==='dormant'&&s.world.cleansing.enemies.length===0&&s.children.getByName('room-grid')&&
+    return tree.status==='dormant'&&s.world.cleansing.enemies.length===0&&!s.children.getByName('room-grid')&&
       s.world.obstacles.getChildren().every(o=>o.getData('kind')!=='room-border')&&
       tree.image.texture.key==='ritual-tree-corrupted'&&tree.image.scaleX===2&&
       tree.image.texture.source[0].scaleMode===1&&(tree.image.cameraFilter&s.hudCamera.id);
-  }),'Границы комнат — только линии без стен; дерево из отдельного 100×125 PNG, врагов до активации нет');
+  }),'На границах комнат нет линий и стен. Дерево использует отдельный PNG 100×125, враги появляются после активации');
   await testRitualTreeCollision(page,ok);
   const pos=await page.evaluate(()=>{
     const s=window.__smokeGame.scene.getScene('Room'),t=s.layout.rooms[7].tree;
